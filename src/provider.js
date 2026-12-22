@@ -10,6 +10,14 @@ const id = value => typeof value === 'string' && /^[1-9][0-9]{0,19}$/.test(value
 const fileId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,1024}$/.test(value);
 const mime = value => typeof value === 'string' && /^[a-zA-Z0-9!#$&^_.+-]+\/[a-zA-Z0-9!#$&^_.+-]+$/.test(value) && value.length <= 127;
 
+// Provider headers and message metadata can differ in case and parameters.
+// Only pass a validated type/subtype to the shared media checks.
+function incomingMime(value) {
+  if (typeof value !== 'string' || /[\u0000-\u001f\u007f]|\p{Surrogate}/u.test(value)) return undefined;
+  const type = value.split(';', 1)[0].trim();
+  return mime(type) ? type.toLowerCase() : undefined;
+}
+
 function validateMediaReply({media, text = ''} = {}) {
   if (!media || !['image', 'audio', 'file', 'video', 'sticker'].includes(media.type) || !Buffer.isBuffer(media.data) || media.data.length < 1 || media.data.length > MAX_MEDIA) throw new Error('Telegram media must contain 1 byte to 5 MiB.');
   if (!mime(media.mimeType) || typeof media.name !== 'string' || !media.name || media.name.length > 255 || /[\u0000-\u001f\u007f/\\]|\p{Surrogate}/u.test(media.name) || ['.', '..'].includes(media.name)) throw new Error('Telegram media name or MIME type is invalid.');
@@ -60,7 +68,7 @@ function metadata(message) {
   const add = (value, kind, defaultMime) => {
     const item = {kind};
     const name = optionalMetadata(value.file_name, 255);
-    const mimeType = optionalMetadata(value.mime_type, 127);
+    const mimeType = incomingMime(value.mime_type) ?? optionalMetadata(value.mime_type, 127);
     if (name !== undefined) item.name = name;
     if (mimeType !== undefined) item.mimeType = mimeType;
     result.push(item);
@@ -70,7 +78,7 @@ function metadata(message) {
   for (const [field, declaredKind] of Object.entries({voice:'audio', audio:'audio', video:'video', video_note:'video', animation:'video', document:'file', sticker:'sticker'})) {
     const value = message[field];
     if (!value || typeof value !== 'object') continue;
-    const kind=field==='animation'&&value.mime_type==='image/gif'?'image':declaredKind;
+    const kind=field==='animation'&&incomingMime(value.mime_type)==='image/gif'?'image':declaredKind;
     const fallback = field === 'voice' ? 'audio/ogg' : field === 'sticker' ? (value.is_animated ? 'application/x-tgsticker' : value.is_video ? 'video/webm' : 'image/webp') : kind === 'video' ? 'video/mp4' : undefined;
     add(value, kind, fallback);
     if(field==='sticker'&&!result.at(-1).name)result.at(-1).name='sticker.'+(value.is_animated?'tgs':value.is_video?'webm':'webp');
@@ -163,7 +171,7 @@ export function createProvider({credentials, interaction, state, onMessage, onCh
             chunks.push(Buffer.from(value));
           }
           if (!length) throw failure();
-          return {data:Buffer.concat(chunks), mimeType:response.headers.get('content-type')?.split(';')[0]?.trim()};
+          return {data:Buffer.concat(chunks), mimeType:incomingMime(response.headers.get('content-type'))};
         } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
       } catch { throw failure(); }
       finally { clearTimeout(timer); deadline.abort(); }
@@ -340,7 +348,9 @@ export function createProvider({credentials, interaction, state, onMessage, onCh
       const file = await request('getFile', {file_id:ref.fileId});
       if (file?.file_id !== ref.fileId || (file.file_size !== undefined && (!Number.isSafeInteger(file.file_size) || file.file_size < 0 || file.file_size > MAX_MEDIA))) throw failure();
       const result = await download(file.file_path);
-      return {...result, mimeType:mime(result.mimeType) && result.mimeType !== 'application/octet-stream' ? result.mimeType : mime(item.mimeType) ? item.mimeType : ref.defaultMime ?? 'application/octet-stream', ...(item.name ? {name:item.name} : {})};
+      const mimeType = result.mimeType && result.mimeType !== 'application/octet-stream'
+        ? result.mimeType : incomingMime(item.mimeType) ?? ref.defaultMime ?? 'application/octet-stream';
+      return {...result, mimeType, ...(item.name ? {name:item.name} : {})};
     },
     async sendMediaReply({message, media, text = '', authorize = () => {}}) {
       binding(message);

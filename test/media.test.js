@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
 import {createProvider} from '../src/provider.js';
 import {channel} from '../src/channel.js';
+import {validateMedia} from '@dot-bridge/core/channels/media.js';
 
 const credentials = {botToken:'12345:abcdefghijklmnopqrstuvwx', ownerId:'123', conversationId:'123'};
 const apiResponse = value => new Response(JSON.stringify({ok:true,result:value}));
@@ -31,6 +32,31 @@ async function fixture(t, options = {}) {
   await provider.start(); await until(() => seen.length === 1);
   return {provider, message:seen[0], calls};
 }
+
+test('Telegram normalizes downloaded and stored MIME types before core validates attachments', async t => {
+  let header='Application/PDF; charset=binary';
+  const fx=await fixture(t,{download:()=>new Response('DATA',{headers:{'content-type':header}})});
+  const read=()=>fx.provider.readAttachment({message:fx.message,attachmentIndex:1});
+  const pdf=await read();
+  assert.equal(pdf.mimeType,'application/pdf');
+  validateMedia({...pdf,type:'file'});
+  header='Application/Octet-Stream';
+  // A persisted pre-upgrade message may still carry the original spelling.
+  fx.message.attachments[1].mimeType='Text/Plain; charset=UTF-8';
+  assert.equal((await read()).mimeType,'text/plain');
+  fx.message.attachments[1].mimeType='bad\r\nmetadata';
+  assert.equal((await read()).mimeType,'application/octet-stream');
+});
+
+test('Telegram classifies a mixed-case GIF as an image and still validates its bytes',async t=>{
+  const message={message_id:1,from:{id:123,is_bot:false},chat:{id:123,type:'private'},
+    animation:{file_id:'anim',mime_type:'IMAGE/GIF',file_size:6}};
+  const fx=await fixture(t,{message,download:()=>new Response('GIF89a',{headers:{'content-type':'APPLICATION/OCTET-STREAM'}})});
+  assert.deepEqual(fx.message.attachments,[{kind:'image',mimeType:'image/gif'}]);
+  const gif=await fx.provider.readAttachment({message:fx.message,attachmentIndex:0});
+  validateMedia({...gif,type:'image'});
+  assert.throws(()=>validateMedia({...gif,type:'image',data:Buffer.from('not a GIF')}));
+});
 
 test('long Unicode answers upload one document with the full content instead of repeated text sends', async t => {
   const fx = await fixture(t);
