@@ -9,6 +9,8 @@
 
 TXT、Markdown、JSON、CSV 等文本附件会提供可读的文字摘录，支持 UTF-8 和带标记的 UTF-16；过长时明确标记为截断，原文件仍可读取。PDF／Office 文本摘录复用受保护的 Linux 处理环境；格式未被提取时保留原件。
 
+长附件可用 `get_telegram_attachment` 续读。文本按 `text_offset` 读取，PDF 按页、Office 按 XML 部件读取。启用本地 Whisper 后，语音可按 `start_ms` 和 `duration_ms` 分段转写。保留原 `message_id` 和 `attachment_index`，将返回的 `next` 中的全部字段传给下一次调用。遇到授权过期或没有 `next` 时停止。
+
 运行主机可使用持续开机的 Linux 或 Windows 电脑，Linux 支持 systemd。macOS 尚未验证，欢迎试用并反馈。
 
 ## 使用前准备

@@ -2,9 +2,9 @@
 
 ## 当前文档基线 / Current documentation baseline
 
-组件 0.6.1 使用固定 core 0.11.1，版本和源 SHA 以 `package.json`、`vendor/core-release.json` 及锁文件为准。Windows／Linux CI 已运行。2026-11-05 记录：Telegram 三次增量、加粗列表、原生引用及重启后回复完成。
+组件 0.9.0 与 core 0.15.0 已纳入 [DotBridge 0.11.0](https://github.com/Arcueid77/dot-bridge/blob/v0.11.0/components.lock.json)，Linux 和 Windows CI 通过。源码与构建包以 `package.json`、`vendor/core-release.json` 和锁文件为准。已有私聊、渐进更新、原生引用和重启后回复记录。 0.11.0 已核对运行网关、订阅和附件参数，长文档与语音续读待真实私聊复测。
 
-Source documentation follows registered capabilities. Preserve reviewed artifacts and package documentation through the next normal release. Actual account acceptance remains separate.
+[DotBridge 0.11.0](https://github.com/Arcueid77/dot-bridge/blob/v0.11.0/components.lock.json) pins this provider at 0.9.0 and core at 0.15.0. Linux and Windows CI passed. See `package.json`, `vendor/core-release.json` and the lockfile for provenance. Private replies, progressive edits, native quotes and replies after restart have been verified. The 0.11.0 gateway, subscription and attachment schema were checked on a running server. Long document and voice continuation still need live chat tests.
 
 
 The Telegram transport uses only the official Bot API HTTPS origin, via POST
